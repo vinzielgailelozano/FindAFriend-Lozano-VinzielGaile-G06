@@ -61,6 +61,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "friends.context_processors.friend_request_count",
+                "config.context_processors.static_version",
             ],
         },
     },
@@ -127,6 +128,8 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
+# Change this (in .env or here) after editing CSS so browsers load the new file.
+STATIC_VERSION = env("STATIC_VERSION", "pd3-1")
 
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
