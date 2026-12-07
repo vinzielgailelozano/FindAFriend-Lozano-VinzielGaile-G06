@@ -159,3 +159,7 @@ MESSAGE_TAGS = {
     message_constants.WARNING: "warning",
     message_constants.ERROR: "error",
 }
+
+
+# Keep the test database between runs (needed with the Supabase pooler).
+TEST_RUNNER = "config.test_runner.KeepDBRunner"
