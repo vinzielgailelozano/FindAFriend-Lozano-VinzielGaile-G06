@@ -75,5 +75,15 @@
     {% block public_content %}{% endblock %}
   </main>
 {% endif %}
+<script>
+  // Prevent duplicate submissions: disable the submit button after the first click.
+  document.addEventListener("submit", function (event) {
+    var form = event.target;
+    if (form.method.toLowerCase() !== "post") return;
+    if (form.dataset.submitted) { event.preventDefault(); return; }
+    form.dataset.submitted = "1";
+    form.querySelectorAll("button[type=submit], button:not([type])").forEach(function (b) { b.disabled = true; });
+  });
+</script>
 </body>
 </html>
