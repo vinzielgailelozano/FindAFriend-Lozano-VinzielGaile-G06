@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from accounts.models import User
 
-from .models import FriendRequest
+from .models import FriendRequest, no_links_validator
 
 MAX_PENDING_SENT = 20
 
@@ -72,6 +72,12 @@ def relationship_map(me, users):
 def send_friend_request(from_user, to_user, message=""):
     name = to_user.first_name or to_user.username
 
+    # Validate the message here too, so the rule holds even if a view forgets the form.
+    message = " ".join((message or "").split())
+    if len(message) > 200:
+        raise ValidationError("Message can be up to 200 characters.")
+    no_links_validator(message)
+
     if from_user.pk == to_user.pk:
         raise ValidationError("You can't send a friend request to yourself.")
     if to_user.role != User.Role.STUDENT or not to_user.is_active:
@@ -102,7 +108,10 @@ def send_friend_request(from_user, to_user, message=""):
     return fr
 
 
+@transaction.atomic
 def respond_to_request(fr, user, accept):
+    # Lock the row so two quick clicks (or two tabs) can't answer the same request twice.
+    fr = FriendRequest.objects.select_for_update().get(pk=fr.pk)
     if fr.to_user_id != user.pk:
         raise ValidationError("You can only answer requests sent to you.")
     if not fr.is_pending:
@@ -111,3 +120,24 @@ def respond_to_request(fr, user, accept):
     fr.responded_at = timezone.now()
     fr.save(update_fields=["status", "responded_at", "updated_at"])
     return fr
+
+
+@transaction.atomic
+def cancel_request(fr, user):
+    fr = FriendRequest.objects.select_for_update().filter(pk=fr.pk).first()
+    if fr is None or fr.from_user_id != user.pk or not fr.is_pending:
+        raise ValidationError("This request can no longer be cancelled.")
+    fr.delete()
+
+
+@transaction.atomic
+def unfriend(user, other):
+    friendship = (
+        requests_between(user, other)
+        .select_for_update()
+        .filter(status=FriendRequest.Status.ACCEPTED)
+        .first()
+    )
+    if friendship is None:
+        raise ValidationError("You aren't friends with this student.")
+    friendship.delete()
