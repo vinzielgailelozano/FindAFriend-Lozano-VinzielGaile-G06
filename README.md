@@ -128,3 +128,5 @@ To see the custom error pages locally, set `DEBUG=False` in `.env` and run `pyth
 - Activity/study groups
 - Notifications
 - Blocking and reporting students
+
+- PD3 hardening report: docs/FindAFriend-Lozano-VinzielGaile-G06-PD3.pdf 
