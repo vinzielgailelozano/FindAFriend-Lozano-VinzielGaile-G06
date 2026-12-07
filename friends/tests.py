@@ -1,8 +1,12 @@
-from django.test import TestCase
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
+from django.template.loader import render_to_string
+from django.test import Client, TestCase
 from django.urls import reverse
 
 from accounts.models import User
 
+from . import services
 from .models import FriendRequest
 
 PASSWORD = "Pickle!Ball2026"
@@ -48,8 +52,10 @@ class SearchTests(FriendTestCase):
     def test_search_hides_self_and_admins(self):
         self.login(self.ana)
         response = self.client.get(reverse("friends:student_list"))
-        self.assertNotContains(response, "Ana Tester")
-        self.assertNotContains(response, "Boss Tester")
+        # Results link to each student's page; ana (herself) and the admin must not be listed.
+        self.assertNotContains(response, reverse("friends:student_detail", args=[self.ana.pk]))
+        self.assertNotContains(response, reverse("friends:student_detail", args=[self.admin.pk]))
+        self.assertContains(response, reverse("friends:student_detail", args=[self.ben.pk]))
 
     def test_contact_hidden_until_friends(self):
         self.ben.contact_number = "09171234567"
@@ -179,3 +185,95 @@ class OwnershipAndRoleTests(FriendTestCase):
         self.client.logout()
         self.login(self.admin)
         self.assertContains(self.client.get(reverse("dashboard:admin")), "Pending friend requests")
+
+
+class HardeningTests(FriendTestCase):
+    """PD3: invalid IDs, HTTP methods, CSRF, constraints and business rules."""
+
+    def test_invalid_ids_show_custom_404(self):
+        self.login(self.ana)
+        for url in (
+            reverse("friends:student_detail", args=[99999]),
+            reverse("friends:request_edit", args=[99999]),
+            "/this-page-does-not-exist/",
+        ):
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 404, url)
+            self.assertTemplateUsed(response, "404.html")
+            self.assertNotContains(response, "Traceback", status_code=404)
+        # Unknown action or request ID on a POST-only URL is also a 404, not a crash.
+        for url in ("/friends/requests/1/hack/", reverse("friends:respond_request", args=[99999, "accept"])):
+            self.assertEqual(self.client.post(url).status_code, 404, url)
+
+    def test_accept_and_send_are_post_only(self):
+        fr = FriendRequest.objects.create(from_user=self.ben, to_user=self.ana)
+        self.login(self.ana)
+        response = self.client.get(reverse("friends:respond_request", args=[fr.pk, "accept"]))
+        self.assertEqual(response.status_code, 405)
+        response = self.client.get(reverse("friends:send_request", args=[self.cara.pk]))
+        self.assertEqual(response.status_code, 405)
+        fr.refresh_from_db()
+        self.assertEqual(fr.status, FriendRequest.Status.PENDING)
+
+    def test_get_on_delete_pages_only_asks_for_confirmation(self):
+        fr = FriendRequest.objects.create(from_user=self.ana, to_user=self.ben)
+        self.login(self.ana)
+        response = self.client.get(reverse("friends:request_cancel", args=[fr.pk]))
+        self.assertContains(response, "Cancel friend request?")
+        self.assertTrue(FriendRequest.objects.filter(pk=fr.pk).exists())
+
+    def test_csrf_token_required(self):
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.login(username="ana", password=PASSWORD)
+        response = csrf_client.post(reverse("friends:send_request", args=[self.ben.pk]), {"message": "hi"})
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(FriendRequest.objects.exists())
+
+    def test_database_blocks_self_request_and_bad_status(self):
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            FriendRequest.objects.create(from_user=self.ana, to_user=self.ana)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            FriendRequest.objects.create(from_user=self.ana, to_user=self.ben, status="HACKED")
+
+    def test_database_blocks_duplicate_pair(self):
+        FriendRequest.objects.create(from_user=self.ana, to_user=self.ben)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            FriendRequest.objects.create(from_user=self.ana, to_user=self.ben)
+
+    def test_service_rejects_links_even_without_form(self):
+        with self.assertRaises(ValidationError):
+            services.send_friend_request(self.ana, self.ben, "visit www.spam.example")
+        self.assertFalse(FriendRequest.objects.exists())
+
+    def test_pending_request_limit(self):
+        for i in range(services.MAX_PENDING_SENT):
+            FriendRequest.objects.create(from_user=self.ana, to_user=make_user(f"extra{i}"))
+        self.login(self.ana)
+        response = self.send(self.ben)
+        self.assertContains(response, "requests waiting for a reply")
+        self.assertFalse(FriendRequest.objects.filter(to_user=self.ben).exists())
+
+    def test_cannot_answer_twice(self):
+        fr = FriendRequest.objects.create(from_user=self.ben, to_user=self.ana)
+        self.login(self.ana)
+        url = reverse("friends:respond_request", args=[fr.pk, "accept"])
+        self.client.post(url)
+        response = self.client.post(reverse("friends:respond_request", args=[fr.pk, "decline"]), follow=True)
+        self.assertContains(response, "already answered")
+        fr.refresh_from_db()
+        self.assertEqual(fr.status, FriendRequest.Status.ACCEPTED)
+
+    def test_unfriend_stranger_shows_error(self):
+        self.login(self.ana)
+        response = self.client.post(reverse("friends:unfriend", args=[self.cara.pk]), follow=True)
+        self.assertContains(response, "aren&#x27;t friends")
+
+    def test_post_redirects_to_prevent_resubmission(self):
+        self.login(self.ana)
+        response = self.client.post(reverse("friends:send_request", args=[self.ben.pk]), {"message": "hi"})
+        self.assertEqual(response.status_code, 302)
+
+    def test_error_pages_render_without_context(self):
+        html = render_to_string("500.html")
+        self.assertIn("Something went wrong", html)
+        self.assertIn("404", render_to_string("404.html"))

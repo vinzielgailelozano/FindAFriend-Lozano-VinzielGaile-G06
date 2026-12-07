@@ -79,10 +79,39 @@ Each feature branch was merged into `develop` with a pull request, then `develop
    ```
    Then open http://127.0.0.1:8000/ (on the school lab PC I use port 8080 instead: `python manage.py runserver 8080`)
 
-To run the tests:
+## Running the tests
+
+The tests are in `accounts/tests.py` (account feature) and `friends/tests.py` (Friend Connections + PD3 hardening).
+Make sure the virtual environment is active and your `.env` is set up, then run:
+
 ```
-python manage.py test accounts friends
+python manage.py test
 ```
+
+Django makes a temporary test database (`test_postgres`) on the same PostgreSQL/Supabase server, runs every test, then deletes it, so your real data is not touched. All 47 tests should end with `OK`.
+
+To run only one app's tests:
+```
+python manage.py test friends
+python manage.py test accounts
+```
+
+If a test run was stopped halfway and Django asks to delete an old test database, type `yes`, or run `python manage.py test --noinput`.
+
+## Project Development 3 – Hardening
+
+No new features, only making the existing ones hard to break:
+- **Custom error pages** – `404.html`, `500.html`, `403.html`, `403_csrf.html` and `400.html`. With `DEBUG=False` in `.env`, users never see a Django traceback.
+- **Invalid URLs and IDs** – every view uses `get_object_or_404`, so a wrong ID shows the 404 page instead of crashing.
+- **Access control in the views** – `@role_required` (built on `@login_required`) on every friends view, and records are always looked up together with the logged-in user, so changing the ID in the URL can't open someone else's request.
+- **POST only for changes** – send, accept, decline, edit, cancel, unfriend and remove only change data on POST with a CSRF token. Cancel, unfriend and remove show a confirmation page first.
+- **Database rules** – a student can't send a request to themself, there's one request per pair, the status must be Pending/Accepted/Declined, and messages can't contain links (checked in the form, the service and the model).
+- **Safe saves** – multi-step changes run inside `transaction.atomic()` and lock the row (`select_for_update`), so double clicks or two tabs can't answer the same request twice. Pages redirect after every POST, and buttons are disabled after the first click.
+- **Settings** – secrets and `DEBUG` come from `.env`, plus extra security headers.
+
+To see the custom error pages locally, set `DEBUG=False` in `.env` and run `python manage.py runserver 8080 --insecure` (the `--insecure` flag lets Django still serve the CSS while DEBUG is off).
+
+**Port note:** on the school lab PCs port 8000 is blocked, so use `python manage.py runserver 8080`.
 
 ## Pages
 - `/accounts/register/` – register

@@ -61,6 +61,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "friends.context_processors.friend_request_count",
+                "config.context_processors.static_version",
             ],
         },
     },
@@ -108,6 +109,19 @@ LOGIN_URL = "accounts:login"
 LOGIN_REDIRECT_URL = "dashboard:home"
 LOGOUT_REDIRECT_URL = "accounts:login"
 
+# ---------------------------------------------------------------------------
+# Security hardening (PD3)
+# ---------------------------------------------------------------------------
+# DEBUG comes from .env (default False). With DEBUG=False Django shows the custom
+# templates/404.html and 500.html pages instead of debug tracebacks.
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "same-origin"
+X_FRAME_OPTIONS = "DENY"
+# Turn these on (SECURE_COOKIES=True in .env) only when the site runs on HTTPS.
+SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = env("SECURE_COOKIES", "False").lower() in ("true", "1", "yes")
+DATA_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024
+
 # Session ends when the user logs out; also expire after 2 weeks of inactivity.
 SESSION_COOKIE_AGE = 60 * 60 * 24 * 14
 SESSION_COOKIE_HTTPONLY = True
@@ -127,6 +141,8 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
+# Change this (in .env or here) after editing CSS so browsers load the new file.
+STATIC_VERSION = env("STATIC_VERSION", "pd3-1")
 
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
@@ -143,3 +159,7 @@ MESSAGE_TAGS = {
     message_constants.WARNING: "warning",
     message_constants.ERROR: "error",
 }
+
+
+# Keep the test database between runs (needed with the Supabase pooler).
+TEST_RUNNER = "config.test_runner.KeepDBRunner"

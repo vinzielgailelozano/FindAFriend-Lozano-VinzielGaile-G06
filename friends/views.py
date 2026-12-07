@@ -2,11 +2,12 @@ from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.http import Http404
+from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_http_methods, require_POST
 
 from accounts.decorators import role_required
 from accounts.models import User
@@ -157,6 +158,7 @@ def respond_request(request, pk, action):
     return _back(request, "friends:request_list")
 
 
+@require_http_methods(["GET", "POST"])
 @never_cache
 @role_required(STUDENT)
 def request_edit(request, pk):
@@ -178,6 +180,7 @@ def request_edit(request, pk):
 # ---------------------------------------------------------------------------
 # DELETE: cancel a sent request, unfriend
 # ---------------------------------------------------------------------------
+@require_http_methods(["GET", "POST"])
 @never_cache
 @role_required(STUDENT)
 def request_cancel(request, pk):
@@ -186,8 +189,12 @@ def request_cancel(request, pk):
     )
     name = fr.to_user.first_name or fr.to_user.username
     if request.method == "POST":
-        fr.delete()
-        messages.success(request, f"Your request to {name} was cancelled.")
+        try:
+            services.cancel_request(fr, request.user)
+        except ValidationError as exc:
+            messages.error(request, _error_text(exc))
+        else:
+            messages.success(request, f"Your request to {name} was cancelled.")
         return redirect("friends:request_list")
     return render(
         request,
@@ -213,18 +220,23 @@ def friend_list(request):
     return render(request, "friends/friend_list.html", {"friends": friends, "q": q})
 
 
+@require_http_methods(["GET", "POST"])
 @never_cache
 @role_required(STUDENT)
 def unfriend(request, pk):
-    friend = get_object_or_404(User, pk=pk)
+    friend = get_object_or_404(User, pk=pk, role=STUDENT)
     friendship = services.friendship_between(request.user, friend)
     if friendship is None:
         messages.error(request, "You aren't friends with this student.")
         return redirect("friends:friend_list")
     name = friend.first_name or friend.username
     if request.method == "POST":
-        friendship.delete()
-        messages.success(request, f"You removed {name} from your friends.")
+        try:
+            services.unfriend(request.user, friend)
+        except ValidationError as exc:
+            messages.error(request, _error_text(exc))
+        else:
+            messages.success(request, f"You removed {name} from your friends.")
         return redirect("friends:friend_list")
     return render(
         request,
@@ -275,12 +287,14 @@ def admin_connections(request):
     )
 
 
+@require_http_methods(["GET", "POST"])
 @never_cache
 @role_required(ADMIN)
 def admin_connection_delete(request, pk):
     fr = get_object_or_404(FriendRequest.objects.select_related("from_user", "to_user"), pk=pk)
     if request.method == "POST":
-        fr.delete()
+        with transaction.atomic():
+            fr.delete()
         messages.success(request, "The connection record was removed.")
         return redirect("friends:admin_connections")
     return render(
