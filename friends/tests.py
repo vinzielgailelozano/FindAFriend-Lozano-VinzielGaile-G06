@@ -277,3 +277,14 @@ class HardeningTests(FriendTestCase):
         html = render_to_string("500.html")
         self.assertIn("Something went wrong", html)
         self.assertIn("404", render_to_string("404.html"))
+
+
+class SeedDemoTests(TestCase):
+    def test_seed_demo_creates_accounts_and_is_repeatable(self):
+        from django.core.management import call_command
+        call_command("seed_demo")
+        call_command("seed_demo")  # running twice must not duplicate anything
+        self.assertEqual(User.objects.filter(username="testadmin", role=User.Role.ADMIN).count(), 1)
+        self.assertTrue(User.objects.get(username="teststudent1").check_password("StudentDemo@2026"))
+        self.assertEqual(FriendRequest.objects.count(), 6)
+        self.assertTrue(self.client.login(username="testadmin", password="AdminDemo@2026"))
