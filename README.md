@@ -6,8 +6,25 @@ FindAFriend helps students — especially irregular, transferee, shiftee and exc
 study buddies and friends with similar interests, subjects and schedules, within their own school.
 - **Project Development 1:** Account Feature (registration, login/logout, role-based dashboards, profile)
 - **Project Development 2:– Core Feature (Vertical Slice)** Core feature, **Friend Connections** (find students, friend requests, friends list)
+- **Project Development 3:** Hardening (validation, database constraints, safe saves, custom error pages, tests)
+- **Project Development 4:** Deployment on Render + Supabase, final SRS/SDD
 
 The system is made with Django (backend + templates) and uses Supabase (PostgreSQL) as the database.
+
+## Live Demo
+
+**Deployment link:** https://findafriend-g06.onrender.com 
+
+**GitHub repository:** https://github.com/vinzielgailelozano/FindAFriend-Lozano-VinzielGaile-G06.git 
+
+### Test accounts (test passwords only)
+
+role: admin || username: `admin` || password: `admin123`
+role: student || username: `gailelozano` || password: `testuser1`
+role: student || username: `venicejuarez` || password: `testuser2`
+
+there are also sample students to search for and send requests to (password `StudentDemo@2026`): 
+`teststudent1`, `teststudent2`, `mika.demo`, `carlo.demo`, `yuki.demo`, `leah.demo`, `paolo.demo`, `nina.demo`, and an extra admin `testadmin` (password `AdminDemo@2026`). They are created by `python manage.py seed_demo`.
 
 ## Features
 
@@ -51,6 +68,9 @@ I added a `FriendRequest` model with two foreign keys to the User model (`from_u
 - `develop` – where features get merged first
 - `feature/find-students` – the Find Friends search and student page
 - `feature/friend-requests` – friend requests, friends list and the admin Connections page
+- `deploy/production-settings` – production settings for Render (gunicorn, WhiteNoise, hosts, HTTPS)
+- `deploy/demo-data` – demo test accounts and sample data (`seed_demo`)
+- `deploy/readme-and-srs` – this README update and the final SRS/SDD
 
 Each feature branch was merged into `develop` with a pull request, then `develop` was merged into `main`.
 
@@ -88,7 +108,7 @@ Make sure the virtual environment is active and your `.env` is set up, then run:
 python manage.py test
 ```
 
-Django makes a temporary test database (`test_postgres`) on the same PostgreSQL/Supabase server, runs every test, then deletes it, so your real data is not touched. All 47 tests should end with `OK`.
+Django makes a temporary test database (`test_postgres`) on the same PostgreSQL/Supabase server, runs every test, then deletes it, so your real data is not touched. All 48 tests should end with `OK`.
 
 To run only one app's tests:
 ```
@@ -113,6 +133,47 @@ To see the custom error pages locally, set `DEBUG=False` in `.env` and run `pyth
 
 **Port note:** on the school lab PCs port 8000 is blocked, so use `python manage.py runserver 8080`.
 
+## Project Development 4 – Deployment
+
+The app is deployed on **Render** (free web service) and uses the same **Supabase PostgreSQL** database. Render deploys the `main` branch automatically every time something is merged into it.
+
+### What I changed for production
+- `requirements.txt` – added **gunicorn** (production web server) and **whitenoise** (serves the CSS when `DEBUG=False`).
+- `config/settings.py`
+  - `DEBUG`, `SECRET_KEY` and the database settings come from environment variables (never from the code).
+  - Render's address (`RENDER_EXTERNAL_HOSTNAME`) is added to `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS` automatically.
+  - WhiteNoise middleware and compressed static files, `SECURE_PROXY_SSL_HEADER` for HTTPS behind Render's proxy, and secure cookies + HSTS when `SECURE_COOKIES=True`.
+- `build.sh` – Render's build script: install packages, `collectstatic`, `migrate`, `seed_demo`.
+- `.python-version` – Python 3.12.
+- `/health/` – a small page that checks the database and returns `{"status": "ok"}` (for uptime checks).
+- `accounts/management/commands/seed_demo.py` – creates the demo accounts and sample friend requests. It is safe to run many times.
+
+### Deployment steps I followed
+1. Made the changes above on `deploy/production-settings` and `deploy/demo-data` (both from `develop`), opened a pull request for each into `develop`, then merged `develop` into `main`.
+2. Checked that the Supabase project was active (not paused) and got the **Session pooler** connection details from **Connect**.
+3. Signed in to **render.com** with GitHub → **New** → **Web Service** → **Public Git Repository** → pasted this repo's URL.
+4. Filled in the settings:
+   - Language: **Python 3**, Branch: **main**, Region: **Singapore**, Instance type: **Free**
+   - Build Command: `bash build.sh`
+   - Start Command: `gunicorn config.wsgi:application`
+5. Added the environment variables on Render (values are only saved on Render, not in GitHub):
+
+   | Key | Value |
+   |---|---|
+   | `SECRET_KEY` | a new long random string |
+   | `DEBUG` | `False` |
+   | `DB_NAME` | `postgres` |
+   | `DB_USER` | Supabase session pooler user |
+   | `DB_PASSWORD` | Supabase database password |
+   | `DB_HOST` | Supabase session pooler host |
+   | `DB_PORT` | `5432` |
+   | `DB_SSLMODE` | `require` |
+   | `SECURE_COOKIES` | `True` |
+   | `PYTHON_VERSION` | `3.12.8` |
+
+6. Clicked **Deploy Web Service** and waited for **"Your service is live"**. The build ran `collectstatic`, applied all migrations and created the demo data.
+7. Tested the live site in an Incognito window: CSS loads, log in/out with each role, the full friend request flow, the custom 404 page (`/nope/`) and `/health/`.
+
 ## Pages
 - `/accounts/register/` – register
 - `/accounts/login/` – log in
@@ -122,6 +183,7 @@ To see the custom error pages locally, set `DEBUG=False` in `.env` and run `pyth
 - `/friends/requests/` – Friend Requests (students only)
 - `/friends/` – My Friends (students only)
 - `/friends/connections/` – all connections (admin only)
+- `/health/` – health check
 
 ## Next plans
 - Messaging between friends
@@ -129,4 +191,5 @@ To see the custom error pages locally, set `DEBUG=False` in `.env` and run `pyth
 - Notifications
 - Blocking and reporting students
 
-- PD3 hardening report: docs/FindAFriend-Lozano-VinzielGaile-G06-PD3.pdf 
+- PD3 hardening report: docs/FindAFriend-Lozano-VinzielGaile-G06-PD3.pdf
+- Final SRS/SDD: docs/FindAFriend-Lozano-VinzielGaile-G06-SRS.pdf
