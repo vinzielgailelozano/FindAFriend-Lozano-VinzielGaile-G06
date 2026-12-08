@@ -13,21 +13,18 @@ The system is made with Django (backend + templates) and uses Supabase (PostgreS
 
 ## Live Demo
 
-**Deployment link:** https://findafriend-g06.onrender.com
+**Deployment link:** https://findafriend-g06.onrender.com 
 
-**GitHub repository:** https://github.com/vinzielgailelozano/FindAFriend-Lozano-VinzielGaile-G06
-
-> The site is on Render's free plan, so it "sleeps" after 15 minutes without visitors. The first page can take about 50 seconds to load; after that it is fast.
+**GitHub repository:** https://github.com/vinzielgailelozano/FindAFriend-Lozano-VinzielGaile-G06.git 
 
 ### Test accounts (test passwords only)
 
-| Role | Username | Password |
-|---|---|---|
-| Admin | `admin` | `admin123` |
-| Student | `gailelozano` | `testuser1` |
-| Student (2nd account, for testing friend requests) | `venicejuarez` | `testuser2` |
+role: admin || username: `admin` || password: `admin123`
+role: student || username: `gailelozano` || password: `testuser1`
+role: student || username: `venicejuarez` || password: `testuser2`
 
-There are also sample students to search for and send requests to (password `StudentDemo@2026`): `teststudent1`, `teststudent2`, `mika.demo`, `carlo.demo`, `yuki.demo`, `leah.demo`, `paolo.demo`, `nina.demo`, and an extra admin `testadmin` (password `AdminDemo@2026`). They are created by `python manage.py seed_demo`.
+there are also sample students to search for and send requests to (password `StudentDemo@2026`): 
+`teststudent1`, `teststudent2`, `mika.demo`, `carlo.demo`, `yuki.demo`, `leah.demo`, `paolo.demo`, `nina.demo`, and an extra admin `testadmin` (password `AdminDemo@2026`). They are created by `python manage.py seed_demo`.
 
 ## Features
 
